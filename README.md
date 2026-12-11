@@ -150,7 +150,7 @@ tray.rs (View)      ◀─ 상태 반영 ─────────────
 | --- | --- |
 | `src-tauri/src/oci/signer.rs` | OCI HTTP Signature(서명 문자열·`Authorization` 헤더), PEM 개인키 읽기·검증·지문 계산. 개인키를 들고 있어 `Debug` 미구현, 오류 문구에 키 내용을 싣지 않음 |
 | `src-tauri/src/oci/model.rs` | 응답 타입과 `(HTTP 상태, 본문) → 결과` 순수 파서. 인증(401)/권한(404 NotAuthorizedOrNotFound)/한도(429)/기타 오류 분류, 지표를 인스턴스별 시계열로 묶기 |
-| `src-tauri/src/oci/mod.rs` | Identity·Compute·Monitoring REST 호출만 담당. 서명 헤더 부착, `opc-next-page` 페이지네이션, 429 재시도 |
+| `src-tauri/src/oci/mod.rs` | Identity·Compute·Monitoring REST 호출만 담당. 서명 헤더 부착, `opc-next-page` 페이지네이션, 429 재시도(최대 3회), 401 재시도(3초 뒤 1회 — 새 키가 OCI에 퍼지는 동안 일부 요청만 401이 나는 것을 흡수) |
 | `src-tauri/src/status.rs` | 원자료를 화면용 `Snapshot`으로 집계: 7일 유휴 판정, 감시 인스턴스 판정, 24시간 시간별 버킷, 요약 문구·툴팁 |
 | `src-tauri/src/settings.rs` | 설정 JSON 읽기/검증/원자적 저장, 구성 파일 미리보기 파싱, 개인키의 자격 증명 관리자 저장·삭제 |
 | `src-tauri/src/tray.rs` | 트레이 아이콘(상태 색을 코드로 그림)·메뉴·툴팁 |

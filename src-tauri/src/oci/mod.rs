@@ -19,6 +19,19 @@ const PAGE_LIMIT: u32 = 1000;
 /// 목록이 비정상적으로 길어질 때 무한 루프를 막는 상한.
 const MAX_PAGES: usize = 50;
 const MAX_ATTEMPTS: u32 = 3;
+/// 새로 등록한 API 키는 OCI 서버 전체에 퍼지기까지 시간이 걸려, 그동안 일부 요청만 401이 난다.
+/// 401은 이만큼 쉬었다가 한 번만 다시 보낸다. 키가 정말 틀렸으면 이만큼 늦게 같은 오류가 난다.
+const AUTH_RETRY_DELAY: Duration = Duration::from_secs(3);
+
+/// 응답 상태를 보고 다시 보낼지와 기다릴 시간을 정한다.
+/// `attempt`는 방금 보낸 시도 번호(1부터), `auth_retried`는 401로 이미 한 번 다시 보냈는지.
+fn retry_delay(status: u16, attempt: u32, auth_retried: bool) -> Option<Duration> {
+    match status {
+        429 if attempt < MAX_ATTEMPTS => Some(Duration::from_secs(2u64.pow(attempt))),
+        401 if !auth_retried => Some(AUTH_RETRY_DELAY),
+        _ => None,
+    }
+}
 
 /// 개인키(서명기)를 들고 있으므로 `Debug`를 구현하지 않는다(로그 유출 방지).
 pub struct Client {
@@ -63,10 +76,12 @@ impl Client {
         }
     }
 
-    /// 서명한 요청 하나를 보낸다. 429면 잠깐 쉬었다가 다시 보낸다(최대 3회).
+    /// 서명한 요청 하나를 보낸다. 429면 잠깐 쉬었다가 다시 보내고(최대 3회),
+    /// 401이면 한 번만 다시 보낸다(`retry_delay`). 다시 보낼 때마다 날짜를 새로 넣어 서명한다.
     async fn send(&self, method: &str, host: &str, path_and_query: &str, body: Option<&[u8]>) -> Result<(u16, String, Option<String>), ApiError> {
         let url = format!("https://{host}{path_and_query}");
         let mut attempt = 0;
+        let mut auth_retried = false;
         loop {
             attempt += 1;
             let signed = self.signer.sign(method, host, path_and_query, &http_date(Utc::now()), body);
@@ -88,8 +103,11 @@ impl Client {
             let status = resp.status().as_u16();
             let next = resp.headers().get("opc-next-page").and_then(|v| v.to_str().ok()).map(str::to_string);
             let text = resp.text().await.map_err(network)?;
-            if status == 429 && attempt < MAX_ATTEMPTS {
-                tokio::time::sleep(Duration::from_secs(2u64.pow(attempt))).await;
+            if let Some(wait) = retry_delay(status, attempt, auth_retried) {
+                if status == 401 {
+                    auth_retried = true;
+                }
+                tokio::time::sleep(wait).await;
                 continue;
             }
             return Ok((status, text, next));
@@ -176,6 +194,19 @@ impl Client {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn retries_401_once_and_429_up_to_limit() {
+        assert_eq!(retry_delay(401, 1, false), Some(AUTH_RETRY_DELAY));
+        assert_eq!(retry_delay(401, 2, true), None, "401은 한 번만 다시 보낸다");
+        assert_eq!(retry_delay(429, 1, false), Some(Duration::from_secs(2)));
+        assert_eq!(retry_delay(429, 2, true), Some(Duration::from_secs(4)));
+        assert_eq!(retry_delay(429, MAX_ATTEMPTS, false), None);
+        for s in [200, 403, 404, 500] {
+            assert_eq!(retry_delay(s, 1, false), None, "{s}은 다시 보내지 않는다");
+        }
+    }
+
     use super::*;
 
     #[test]
