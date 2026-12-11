@@ -7,6 +7,17 @@ Windows 트레이에 상주하면서 내 OCI(Oracle Cloud Infrastructure) 계정
 - 아이콘을 왼쪽 클릭하면 대시보드 창이 열립니다. 창을 닫아도 앱은 트레이에 남습니다.
 - 주기적 새로고침(기본 10분, 설정에서 1~1440분)
 
+소개 페이지: <https://jeiel85.github.io/oci-compute-tray/>
+
+## 설치
+
+[최신 릴리스](https://github.com/jeiel85/oci-compute-tray/releases/latest)에서 `OCI-Compute-Tray-setup.exe`(설치 프로그램)를 받아 실행합니다.
+설치 없이 쓰려면 같은 곳의 `oci-compute-tray.exe`(포터블)를 받아 실행합니다. Windows 10/11 x64, WebView2 런타임이 필요합니다(Windows 11 기본 포함).
+
+- 코드 서명 인증서가 없어 처음 실행할 때 SmartScreen 경고가 뜰 수 있습니다. **추가 정보 → 실행**을 누릅니다.
+- 받은 파일은 릴리스의 `SHA256SUMS.txt`와 비교해 확인할 수 있습니다(`Get-FileHash <파일>`).
+- 설치 후 OCI 쪽 준비와 앱 입력은 아래 [OCI 콘솔에서 할 일](#oci-콘솔에서-할-일-사용자가-직접)을 따릅니다.
+
 ## 대시보드에 보이는 것
 
 | 영역 | 내용 | 출처 API |
@@ -93,7 +104,8 @@ Allow group 'Default'/'OciComputeTrayReaders' to read metrics in tenancy
 
 ### 2. API 키 만들기
 
-1. 키를 쓸 사용자의 상세 화면(1번 사용자라면 도메인 › 사용자 › `oci-compute-tray`, 내 계정이라면 오른쪽 위 프로필) → **API 키** → **API 키 추가**
+1. 키를 쓸 사용자의 상세 화면(1번 사용자라면 도메인 › 사용자 › `oci-compute-tray`, 내 계정이라면 오른쪽 위 프로필 아이콘 › **내 프로필**) → **토큰 및 키** 탭 › **API 키** → **API 키 추가**
+   - 콘솔 메뉴의 **시크릿 관리**(Vault)는 다른 기능이라 쓰지 않습니다. 같은 탭의 **인증 토큰**도 쓰지 않습니다.
 2. **API 키 쌍 생성** → **개인 키 다운로드**(`.pem`) → **추가**
 3. 나타나는 **구성 파일 미리보기**(`[DEFAULT] user=… fingerprint=… tenancy=… region=…`)를 복사해 둡니다.
 
@@ -101,12 +113,14 @@ Allow group 'Default'/'OciComputeTrayReaders' to read metrics in tenancy
 
 1. 트레이 아이콘 → 대시보드 → ⚙ 설정
 2. **연결 정보** › "구성 파일 미리보기로 한 번에 채우기"에 3번에서 복사한 내용을 붙여넣고 **아래 칸에 채우기** → **설정 저장**
-   - 리전은 Always Free 자원이 있는 **홈 리전**(예: `ap-chuncheon-1`)으로 둡니다.
+   - 리전은 인스턴스가 있는 리전(예: `ap-osaka-1`)이어야 합니다. 미리보기의 `region=`은 홈 리전이므로 다르면 직접 고칩니다. Always Free 인스턴스는 홈 리전에만 만들 수 있습니다.
 3. **API 개인키**에 다운로드한 `.pem` 파일 내용 전체를 붙여넣고 **키 저장**
    - PKCS#8(`BEGIN PRIVATE KEY`, 콘솔 기본)과 PKCS#1(`BEGIN RSA PRIVATE KEY`)을 받습니다. 파일 끝의 `OCI_API_KEY` 줄은 있어도 됩니다.
    - 암호(passphrase)가 걸린 키, 2048비트 미만 키는 거부합니다.
    - 키에서 계산한 지문이 설정의 지문과 다르면 저장하지 않습니다(다른 키를 붙여넣은 실수 방지).
 4. 목록에서 항상 켜져 있어야 하는 인스턴스를 펼쳐 **실행 중이어야 함**을 켭니다.
+
+**키를 막 추가했을 때**: 새 키가 OCI 서버 전체에 퍼지기까지 몇 분 걸려, 그동안 일부 요청만 `401 NotAuthenticated`가 날 수 있습니다. 앱은 401을 3초 뒤 한 번 다시 보내며, 그래도 남으면 몇 분 뒤 새로고침합니다. 계속 401이면 OCID·지문·PC 시계를 확인합니다.
 
 **개인키 보관**: Windows 자격 증명 관리자(대상 이름 `api-key.oci-compute-tray`)에만 PKCS#8 DER로 저장합니다.
 설정 파일·로그·화면·명령줄에는 나타나지 않으며, 설정에서 삭제할 수 있습니다. 다운로드한 `.pem` 파일은 앱에 넣은 뒤 지우거나 안전한 곳에 옮겨 두세요.
@@ -122,7 +136,11 @@ npm run dev          # 개발 실행
 cd src-tauri; cargo test   # 단위 테스트(네트워크 없이)
 ```
 
-설치 프로그램(NSIS)이 필요하면 `npx tauri build`(번들 포함)를 씁니다. 아이콘 원본은 `assets/make-icon.ps1`로 그리고
+설치 프로그램(NSIS)이 필요하면 `npx tauri build`(번들 포함)를 씁니다.
+
+**릴리스**: `package.json`·`src-tauri/Cargo.toml`·`src-tauri/tauri.conf.json`의 버전을 함께 올리고 `CHANGELOG.md`에 `## vX.Y.Z` 절을 쓴 뒤
+`vX.Y.Z` 태그를 푸시하면 `.github/workflows/release.yml`이 테스트 → 설치 프로그램·포터블 exe 빌드 → GitHub 릴리스를 만듭니다.
+소개 페이지(`docs/`)는 GitHub Pages(main 브랜치 `/docs`)로 배포됩니다. 아이콘 원본은 `assets/make-icon.ps1`로 그리고
 `npx tauri icon assets/icon-source.png -o src-tauri/icons`로 크기별 파일을 만듭니다.
 
 - 설정 파일: `%APPDATA%\com.jeiel85.ocicomputetray\settings.json` (OCID·리전·지문·감시 목록 — 비밀 값 없음)

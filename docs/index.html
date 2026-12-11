@@ -1,0 +1,396 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>OCI Compute Tray — 내 OCI 인스턴스를 트레이에서</title>
+  <meta name="description" content="Oracle Cloud(OCI) Compute 인스턴스의 상태·CPU·메모리와 Always Free 유휴 회수 위험을 Windows 트레이에서 확인하는 가벼운 앱. 읽기 전용, 개인키는 Windows 자격 증명 관리자에만 저장합니다.">
+  <meta property="og:title" content="OCI Compute Tray">
+  <meta property="og:description" content="OCI 인스턴스 상태와 Always Free 유휴 회수 위험을 Windows 트레이에서.">
+  <meta property="og:image" content="https://jeiel85.github.io/oci-compute-tray/assets/screenshot.png">
+  <meta property="og:type" content="website">
+  <link rel="icon" type="image/png" href="assets/favicon.png">
+  <style>
+    :root {
+      --bg: #0b0e15;
+      --bg-2: #10141d;
+      --surface: #151a24;
+      --border: #242c3b;
+      --text: #e8ebf2;
+      --muted: #8a93a8;
+      --teal: #14b8a6;
+      --indigo: #6366f1;
+      --ok: #22c55e;
+      --warn: #f59e0b;
+      --err: #ef4444;
+      --gray: #8b93a7;
+      --radius: 16px;
+    }
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      font-family: "Pretendard", "Segoe UI Variable", "Segoe UI", "Malgun Gothic", system-ui, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.65;
+      -webkit-font-smoothing: antialiased;
+      word-break: keep-all;
+      overflow-wrap: break-word;
+    }
+    a { color: var(--teal); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    code {
+      font-family: "Cascadia Code", Consolas, monospace;
+      font-size: .9em;
+      background: #1c2230;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: .1em .4em;
+    }
+    .wrap { max-width: 1120px; margin: 0 auto; padding: 0 24px; }
+
+    /* 상단 */
+    header.nav {
+      position: sticky; top: 0; z-index: 10;
+      backdrop-filter: blur(12px);
+      background: rgba(11, 14, 21, .72);
+      border-bottom: 1px solid rgba(36, 44, 59, .6);
+    }
+    header.nav .wrap { display: flex; align-items: center; gap: 12px; height: 64px; }
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; color: var(--text); }
+    .brand img { width: 30px; height: 30px; }
+    header.nav nav { margin-left: auto; display: flex; gap: 22px; font-size: .95rem; }
+    header.nav nav a { color: var(--muted); }
+    header.nav nav a:hover { color: var(--text); text-decoration: none; }
+
+    /* 히어로 */
+    .hero { position: relative; overflow: hidden; padding: 88px 0 40px; text-align: center; }
+    .hero::before {
+      content: ""; position: absolute; inset: -40% -10% auto; height: 760px;
+      background:
+        radial-gradient(closest-side at 30% 40%, rgba(20, 184, 166, .22), transparent),
+        radial-gradient(closest-side at 70% 35%, rgba(99, 102, 241, .24), transparent);
+      filter: blur(20px); pointer-events: none;
+    }
+    .hero > * { position: relative; }
+    .pill {
+      display: inline-flex; align-items: center; gap: 8px;
+      font-size: .85rem; color: var(--muted);
+      border: 1px solid var(--border); border-radius: 999px;
+      padding: 6px 14px; background: rgba(21, 26, 36, .7);
+    }
+    .pill .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 10px var(--ok); }
+    h1 {
+      font-size: clamp(2.2rem, 5.4vw, 3.9rem);
+      line-height: 1.15; letter-spacing: -.02em;
+      margin: 22px auto 18px; max-width: 860px;
+    }
+    h1 .grad {
+      background: linear-gradient(90deg, var(--teal), var(--indigo));
+      -webkit-background-clip: text; background-clip: text; color: transparent;
+    }
+    .lead { font-size: 1.15rem; color: var(--muted); max-width: 680px; margin: 0 auto; }
+    .cta { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; margin: 34px 0 10px; }
+    .btn {
+      display: inline-flex; align-items: center; gap: 10px;
+      padding: 14px 24px; border-radius: 12px; font-weight: 700; font-size: 1rem;
+      border: 1px solid var(--border); color: var(--text); background: var(--surface);
+      transition: transform .15s ease, box-shadow .15s ease;
+    }
+    .btn:hover { text-decoration: none; transform: translateY(-1px); }
+    .btn.primary {
+      border: 0; color: #fff;
+      background: linear-gradient(90deg, var(--teal), var(--indigo));
+      box-shadow: 0 10px 30px rgba(99, 102, 241, .35);
+    }
+    .btn svg { width: 18px; height: 18px; }
+    .fine { font-size: .85rem; color: var(--muted); }
+
+    .shot {
+      margin: 48px auto 0; max-width: 1000px;
+      border-radius: 18px; padding: 10px;
+      background: linear-gradient(180deg, rgba(36, 44, 59, .9), rgba(21, 26, 36, .4));
+      box-shadow: 0 40px 100px rgba(0, 0, 0, .55), 0 0 0 1px var(--border);
+    }
+    .shot .bar { display: flex; gap: 6px; padding: 4px 6px 10px; }
+    .shot .bar i { width: 10px; height: 10px; border-radius: 50%; background: #2c3444; }
+    .shot img { display: block; width: 100%; height: auto; border-radius: 10px; }
+
+    /* 섹션 공통 */
+    section { padding: 88px 0; }
+    section.alt { background: var(--bg-2); border-block: 1px solid #161b26; }
+    .eyebrow { color: var(--teal); font-weight: 700; font-size: .85rem; letter-spacing: .08em; text-transform: uppercase; }
+    h2 { font-size: clamp(1.7rem, 3.4vw, 2.4rem); letter-spacing: -.015em; line-height: 1.25; margin: 10px 0 14px; }
+    .sub { color: var(--muted); max-width: 680px; margin: 0 0 40px; }
+
+    .grid { display: grid; gap: 18px; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
+    .card {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: var(--radius); padding: 24px;
+    }
+    .card h3 { margin: 14px 0 6px; font-size: 1.1rem; }
+    .card p { margin: 0; color: var(--muted); font-size: .96rem; }
+    .icon {
+      width: 42px; height: 42px; border-radius: 12px; display: grid; place-items: center;
+      background: linear-gradient(135deg, rgba(20, 184, 166, .18), rgba(99, 102, 241, .18));
+      border: 1px solid rgba(99, 102, 241, .25);
+    }
+    .icon svg { width: 22px; height: 22px; stroke: #c7d2fe; }
+
+    /* 상태 색 */
+    .states { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
+    .state { display: flex; gap: 14px; align-items: flex-start; padding: 20px; }
+    .state .orb { flex: none; width: 14px; height: 14px; border-radius: 50%; margin-top: 6px; }
+    .state b { display: block; margin-bottom: 2px; }
+    .state span { color: var(--muted); font-size: .94rem; }
+    .orb.ok { background: var(--ok); box-shadow: 0 0 14px var(--ok); }
+    .orb.warn { background: var(--warn); box-shadow: 0 0 14px var(--warn); }
+    .orb.err { background: var(--err); box-shadow: 0 0 14px var(--err); }
+    .orb.gray { background: var(--gray); }
+
+    /* 유휴 기준 */
+    .idle { display: grid; gap: 28px; grid-template-columns: 1.1fr 1fr; align-items: start; }
+    .meter { margin: 0 0 18px; }
+    .meter .top { display: flex; justify-content: space-between; font-size: .92rem; margin-bottom: 6px; }
+    .meter .top em { font-style: normal; color: var(--muted); }
+    .track { position: relative; height: 10px; border-radius: 99px; background: #1f2633; overflow: visible; }
+    .fill { height: 100%; border-radius: 99px; }
+    .fill.cpu { width: 9%; background: var(--indigo); }
+    .fill.net { width: 2%; background: var(--teal); }
+    .fill.mem { width: 16%; background: var(--teal); }
+    .line { position: absolute; top: -5px; bottom: -5px; left: 20%; border-left: 2px dashed var(--err); }
+    .quote {
+      border-left: 3px solid var(--teal); padding: 6px 0 6px 18px; margin: 0 0 18px;
+      color: var(--text); font-size: 1.02rem;
+    }
+    .meter-note { margin: 6px 0 0; }
+    .danger { color: var(--err); }
+    ul.clean { margin: 0; padding-left: 20px; color: var(--muted); }
+    ul.clean li { margin: 6px 0; }
+
+    /* 단계 */
+    .steps { counter-reset: s; display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
+    .step { position: relative; padding-top: 58px; }
+    .step::before {
+      counter-increment: s; content: counter(s);
+      position: absolute; top: 22px; left: 24px;
+      width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center;
+      font-weight: 800; font-size: .9rem; color: #fff;
+      background: linear-gradient(135deg, var(--teal), var(--indigo));
+    }
+    pre {
+      margin: 14px 0 0; padding: 14px 16px; border-radius: 10px;
+      background: #0b0e15; border: 1px solid var(--border);
+      font-family: "Cascadia Code", Consolas, monospace; font-size: .82rem; line-height: 1.6;
+      overflow-x: auto; color: #c7d2fe;
+    }
+
+.policy { margin-top: 16px; }
+    .policy pre { margin-top: 10px; }
+
+    /* 보안 */
+    .sec { display: grid; gap: 18px; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); }
+    .sec .card { display: flex; gap: 16px; }
+    .sec .card .icon { flex: none; }
+    .sec .card h3 { margin-top: 0; }
+
+    /* 마지막 */
+    .final { text-align: center; }
+    .final .sub { margin: 0 auto 28px; }
+    footer { border-top: 1px solid #161b26; padding: 32px 0 48px; color: var(--muted); font-size: .88rem; }
+    footer .wrap { display: flex; gap: 16px; flex-wrap: wrap; justify-content: space-between; }
+
+    @media (max-width: 820px) {
+      header.nav nav { display: none; }
+      .idle { grid-template-columns: 1fr; }
+      .hero { padding-top: 64px; }
+      section { padding: 64px 0; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      html { scroll-behavior: auto; }
+      .btn { transition: none; }
+    }
+  </style>
+</head>
+<body>
+  <header class="nav">
+    <div class="wrap">
+      <a class="brand" href="#"><img src="assets/logo.png" alt="">OCI Compute Tray</a>
+      <nav>
+        <a href="#features">기능</a>
+        <a href="#idle">유휴 회수</a>
+        <a href="#start">시작하기</a>
+        <a href="#security">보안</a>
+        <a href="https://github.com/jeiel85/oci-compute-tray">GitHub</a>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <div class="hero">
+      <div class="wrap">
+        <span class="pill"><span class="dot"></span>Windows 트레이 앱 · 무료 · 오픈소스</span>
+        <h1>OCI 인스턴스, <span class="grad">회수되기 전에</span> 트레이에서 먼저 확인하세요</h1>
+        <p class="lead">Oracle Cloud Compute 인스턴스의 상태·CPU·메모리, 그리고 Always Free 유휴 회수 위험을 트레이 아이콘 색 하나로 보여 줍니다. 콘솔에 로그인하지 않아도 됩니다.</p>
+        <div class="cta">
+          <a class="btn primary" href="https://github.com/jeiel85/oci-compute-tray/releases/latest/download/OCI-Compute-Tray-setup.exe">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0-5-5m5 5 5-5M4 19h16"/></svg>
+            Windows용 다운로드
+          </a>
+          <a class="btn" href="https://github.com/jeiel85/oci-compute-tray">
+            <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 .5a11.5 11.5 0 0 0-3.64 22.41c.58.1.79-.25.79-.56v-2c-3.2.7-3.88-1.37-3.88-1.37-.53-1.34-1.29-1.7-1.29-1.7-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.71 1.26 3.37.96.1-.75.4-1.26.73-1.55-2.56-.29-5.25-1.28-5.25-5.69 0-1.26.45-2.29 1.19-3.1-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.77 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.84 1.19 3.1 0 4.42-2.69 5.39-5.26 5.68.41.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.56A11.5 11.5 0 0 0 12 .5Z"/></svg>
+            소스 보기
+          </a>
+        </div>
+        <p class="fine">Windows 10/11 x64 · 코드 서명 전이라 처음 실행 시 SmartScreen 경고가 뜰 수 있습니다(추가 정보 → 실행)</p>
+
+        <div class="shot">
+          <div class="bar"><i></i><i></i><i></i></div>
+          <img src="assets/screenshot.png" width="2000" height="1152" alt="OCI Compute Tray 대시보드: 인스턴스 3개의 상태, CPU·메모리 24시간 그래프, 공인 IP, 유휴 회수 판정">
+        </div>
+      </div>
+    </div>
+
+    <section id="features">
+      <div class="wrap">
+        <div class="eyebrow">기능</div>
+        <h2>필요한 것만, 가볍게</h2>
+        <p class="sub">한 리전의 모든 컴파트먼트를 읽어 인스턴스마다 한 줄로 보여 줍니다. 상세를 펼치면 shape·네트워크·7일 유휴 판정 근거까지 나옵니다.</p>
+        <div class="grid">
+          <div class="card">
+            <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="6" rx="2"/><rect x="3" y="14" width="18" height="6" rx="2"/><path d="M7 7h.01M7 17h.01"/></svg></div>
+            <h3>인스턴스 한눈에</h3>
+            <p>이름, 상태(RUNNING·STOPPED…), shape의 OCPU·메모리, 리전·AD, 공인 IP를 한 줄에.</p>
+          </div>
+          <div class="card">
+            <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l5-6 4 3 6-8 3 4"/><path d="M3 21h18"/></svg></div>
+            <h3>24시간 CPU·메모리</h3>
+            <p>Monitoring API(oci_computeagent)에서 받은 사용률을 스파크라인으로. 20% 기준선도 함께 그립니다.</p>
+          </div>
+          <div class="card">
+            <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 9v4M12 17h.01"/><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/></svg></div>
+            <h3>유휴 회수 경고</h3>
+            <p>Oracle 공식 기준으로 7일 사용률을 계산해, 회수 기준에 걸렸거나 가까워지면 미리 알려 줍니다.</p>
+          </div>
+          <div class="card">
+            <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></div>
+            <h3>"꺼지면 안 되는" 인스턴스 감시</h3>
+            <p>항상 켜져 있어야 하는 인스턴스를 표시해 두면, 멈추거나 사라졌을 때 아이콘이 빨갛게 바뀝니다.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="alt">
+      <div class="wrap">
+        <div class="eyebrow">트레이 아이콘</div>
+        <h2>색만 보면 됩니다</h2>
+        <p class="sub">주기적으로(기본 10분) 조회해 가장 나쁜 상태를 아이콘 색으로 보여 줍니다. 마우스를 올리면 요약이 뜹니다.</p>
+        <div class="states">
+          <div class="card state"><span class="orb ok"></span><div><b>초록 · 정상</b><span>모든 인스턴스가 기대한 상태이고 회수 위험이 없습니다</span></div></div>
+          <div class="card state"><span class="orb warn"></span><div><b>주황 · 경고</b><span>유휴 회수 기준에 걸렸거나 가까워진 인스턴스가 있습니다</span></div></div>
+          <div class="card state"><span class="orb err"></span><div><b>빨강 · 오류</b><span>감시 중인 인스턴스가 멈췄거나, 조회에 실패했습니다(원인은 창 위쪽에)</span></div></div>
+          <div class="card state"><span class="orb gray"></span><div><b>회색 · 미설정</b><span>연결 정보나 API 키를 아직 넣지 않았습니다</span></div></div>
+        </div>
+      </div>
+    </section>
+
+    <section id="idle">
+      <div class="wrap idle">
+        <div>
+          <div class="eyebrow">Always Free 유휴 회수</div>
+          <h2>Oracle의 공식 기준 그대로 계산합니다</h2>
+          <p class="quote">7일 동안 CPU 사용률 95백분위, 네트워크 사용률, 메모리 사용률(A1 shape만)이 모두 20% 미만이면 유휴 인스턴스로 보고 회수할 수 있습니다.</p>
+          <ul class="clean">
+            <li>CPU는 5분 평균값들의 95백분위로 계산합니다.</li>
+            <li>문서에 정해지지 않은 네트워크·메모리 집계는 위험을 놓치지 않는 쪽으로 해석합니다.</li>
+            <li>기준 + 여유(기본 5%p) 안쪽이면 "근접"으로 미리 경고하고, 지표가 6일치 안 되면 "판정 보류"로 표시합니다.</li>
+          </ul>
+          <p class="fine">출처: <a href="https://docs.oracle.com/en-us/iaas/Content/FreeTier/freetier_topic-Always_Free_Resources.htm">Oracle Cloud — Always Free Resources › Idle Compute Instances</a></p>
+        </div>
+        <div class="card">
+          <div class="meter"><div class="top"><b>CPU 95백분위 · 7일</b><em>9.0%</em></div><div class="track"><div class="fill cpu"></div><div class="line"></div></div></div>
+          <div class="meter"><div class="top"><b>네트워크 · 7일</b><em>0.4%</em></div><div class="track"><div class="fill net"></div><div class="line"></div></div></div>
+          <div class="meter"><div class="top"><b>메모리 · 7일 (A1만)</b><em>16.1%</em></div><div class="track"><div class="fill mem"></div><div class="line"></div></div></div>
+          <p class="fine meter-note">빨간 점선이 20% 기준선입니다. 세 값이 모두 점선 왼쪽이면 <b class="danger">회수 기준 충족</b> — 예시 값입니다.</p>
+        </div>
+      </div>
+    </section>
+
+    <section id="start" class="alt">
+      <div class="wrap">
+        <div class="eyebrow">시작하기</div>
+        <h2>5분이면 연결됩니다</h2>
+        <p class="sub">키 생성과 권한 설정은 OCI 콘솔에서 직접 합니다. 자세한 화면별 순서는 <a href="https://github.com/jeiel85/oci-compute-tray#oci-콘솔에서-할-일-사용자가-직접">README</a>에 있습니다.</p>
+        <div class="steps">
+          <div class="card step">
+            <h3>설치</h3>
+            <p>설치 파일을 받아 실행하면 트레이에 회색 아이콘이 생깁니다.</p>
+          </div>
+          <div class="card step">
+            <h3>읽기 전용 권한</h3>
+            <p>OCI 콘솔에서 전용 그룹을 만들고 아래 정책 5줄로 읽기 권한만 줍니다.</p>
+          </div>
+          <div class="card step">
+            <h3>API 키 만들기</h3>
+            <p>프로필 › <b>토큰 및 키</b> › API 키 추가에서 키 쌍을 만들고 개인 키를 받습니다.</p>
+          </div>
+          <div class="card step">
+            <h3>앱에 붙여넣기</h3>
+            <p>설정에 "구성 파일 미리보기"를 붙여 넣어 OCID·지문·리전을 채우고, 개인 키를 붙여 넣으면 끝.</p>
+          </div>
+        </div>
+        <div class="card policy">
+          <b>읽기 전용 정책</b>
+          <pre>Allow group 'Default'/'OciComputeTrayReaders' to inspect compartments in tenancy
+Allow group 'Default'/'OciComputeTrayReaders' to read instances in tenancy
+Allow group 'Default'/'OciComputeTrayReaders' to inspect vnic-attachments in tenancy
+Allow group 'Default'/'OciComputeTrayReaders' to inspect vnics in tenancy
+Allow group 'Default'/'OciComputeTrayReaders' to read metrics in tenancy</pre>
+        </div>
+      </div>
+    </section>
+
+    <section id="security">
+      <div class="wrap">
+        <div class="eyebrow">보안</div>
+        <h2>개인 키는 Windows 밖으로 나가지 않습니다</h2>
+        <p class="sub">이 앱이 하는 일은 OCI API를 읽는 것뿐입니다. 아무것도 만들거나 바꾸거나 지우지 않습니다.</p>
+        <div class="sec">
+          <div class="card">
+            <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg></div>
+            <div><h3>자격 증명 관리자에만 저장</h3><p>개인 키는 Windows 자격 증명 관리자에만 들어갑니다. 설정 파일·로그·화면·명령줄 어디에도 남기지 않습니다.</p></div>
+          </div>
+          <div class="card">
+            <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6l-8-3Z"/><path d="m9 12 2 2 4-4"/></svg></div>
+            <div><h3>읽기 전용 · 직접 서명</h3><p>OCI HTTP Signature를 직접 구현해 서명합니다. 서명·파싱·판정은 네트워크 없이 단위 테스트합니다.</p></div>
+          </div>
+          <div class="card">
+            <div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16M12 4v16"/><circle cx="12" cy="12" r="9"/></svg></div>
+            <div><h3>OCI 외 통신 없음</h3><p>앱은 OCI API 엔드포인트에만 연결합니다. 원격 분석이나 별도 서버가 없습니다.</p></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="alt final">
+      <div class="wrap">
+        <h2>이제 콘솔 대신 트레이를 보세요</h2>
+        <p class="sub">무료이고 MIT 라이선스입니다. 문제나 제안은 GitHub 이슈로 남겨 주세요.</p>
+        <div class="cta">
+          <a class="btn primary" href="https://github.com/jeiel85/oci-compute-tray/releases/latest/download/OCI-Compute-Tray-setup.exe">Windows용 다운로드</a>
+          <a class="btn" href="https://github.com/jeiel85/oci-compute-tray/releases">모든 릴리스</a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="wrap">
+      <span>© 2026 jeiel85 · MIT License</span>
+      <span>Oracle·OCI는 Oracle Corporation의 상표입니다. 이 앱은 Oracle과 관계없는 개인 프로젝트입니다.</span>
+    </div>
+  </footer>
+</body>
+</html>
