@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>OCI Compute</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <img src="logo.png" alt="" width="28" height="28" />
+      <div>
+        <h1>OCI Compute</h1>
+        <p id="region" class="muted small"></p>
+      </div>
+    </div>
+    <div class="top-status">
+      <span id="health" class="pill">…</span>
+      <span id="fetched" class="muted small"></span>
+    </div>
+    <div class="top-actions">
+      <button id="open-console" class="ghost" title="OCI 콘솔의 인스턴스 목록 열기">콘솔 ↗</button>
+      <button id="refresh" class="primary" title="지금 새로고침">
+        <svg class="spin-icon" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66M20 4v5h-5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span>새로고침</span>
+      </button>
+      <button id="open-settings" class="icon" title="설정" aria-label="설정">
+        <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z" fill="none" stroke="currentColor" stroke-width="2"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1 1.55V21a2 2 0 1 1-4 0v-.09a1.7 1.7 0 0 0-1.1-1.55 1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.7 1.7 0 0 0 .34-1.87 1.7 1.7 0 0 0-1.55-1H3a2 2 0 1 1 0-4h.09a1.7 1.7 0 0 0 1.55-1.1 1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.7 1.7 0 0 0 1.87.34H9a1.7 1.7 0 0 0 1-1.55V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1 1.55 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.7 1.7 0 0 0-.34 1.87V9a1.7 1.7 0 0 0 1.55 1H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.55 1Z" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <main>
+    <section id="problems" class="problems" hidden></section>
+    <section id="notes" class="notes small" hidden></section>
+
+    <section class="kpis">
+      <article class="kpi">
+        <h2>인스턴스</h2>
+        <p id="kpi-count" class="kpi-value">–</p>
+        <p id="kpi-count-sub" class="muted small"></p>
+      </article>
+      <article class="kpi">
+        <h2>감시 중(실행 필수)</h2>
+        <p id="kpi-expected" class="kpi-value">–</p>
+        <p id="kpi-expected-sub" class="muted small"></p>
+      </article>
+      <article class="kpi">
+        <h2>유휴 회수 위험</h2>
+        <p id="kpi-idle" class="kpi-value">–</p>
+        <p id="kpi-idle-sub" class="muted small"></p>
+      </article>
+      <article class="kpi">
+        <h2>평균 CPU · 24시간</h2>
+        <p id="kpi-cpu" class="kpi-value">–</p>
+        <p id="kpi-cpu-sub" class="muted small"></p>
+      </article>
+    </section>
+
+    <section class="card">
+      <div class="card-head">
+        <h2>인스턴스</h2>
+        <span class="legend small">
+          <span><i class="dot cpu"></i>CPU</span>
+          <span><i class="dot mem"></i>메모리</span>
+          <span id="instances-count" class="muted"></span>
+        </span>
+      </div>
+      <div id="instances" class="instances"></div>
+      <p id="instances-empty" class="empty muted" hidden></p>
+    </section>
+
+    <p class="footnote muted small">
+      유휴 회수 기준: Always Free 인스턴스가 7일 동안 CPU 95백분위·네트워크·메모리(A1만) 사용률이 모두 20% 미만이면 Oracle이 회수할 수 있습니다.
+      <button id="open-doc" class="link small">공식 문서 ↗</button>
+    </p>
+  </main>
+
+  <div id="scrim" class="scrim" hidden></div>
+  <aside id="settings" class="drawer" aria-hidden="true">
+    <div class="drawer-head">
+      <h2>설정</h2>
+      <button id="close-settings" class="icon" aria-label="닫기">✕</button>
+    </div>
+
+    <form id="conn-form" class="group" autocomplete="off">
+      <h3>연결 정보</h3>
+      <details class="help small">
+        <summary>콘솔의 "구성 파일 미리보기"로 한 번에 채우기</summary>
+        <textarea id="preview" rows="6" spellcheck="false" placeholder="[DEFAULT]&#10;user=ocid1.user.oc1..&#10;fingerprint=…&#10;tenancy=ocid1.tenancy.oc1..&#10;region=ap-chuncheon-1"></textarea>
+        <button type="button" id="apply-preview" class="ghost">아래 칸에 채우기</button>
+      </details>
+      <label>테넌시 OCID
+        <input id="tenancy" placeholder="ocid1.tenancy.oc1.." spellcheck="false" />
+      </label>
+      <label>사용자 OCID
+        <input id="user" placeholder="ocid1.user.oc1.." spellcheck="false" />
+      </label>
+      <div class="grid2">
+        <label>리전
+          <input id="region-input" placeholder="ap-chuncheon-1" spellcheck="false" />
+        </label>
+        <label>API 키 지문
+          <input id="fingerprint" placeholder="키를 저장하면 자동" spellcheck="false" />
+        </label>
+      </div>
+      <div class="grid2">
+        <label>새로고침 주기(분)
+          <input id="refresh-minutes" type="number" min="1" max="1440" step="1" required />
+        </label>
+        <label>회수 위험 여유(%p)
+          <input id="margin" type="number" min="0" max="50" step="0.5" required />
+        </label>
+      </div>
+      <p class="muted small">기준 20%에 여유를 더한 값보다 7일 사용률이 낮으면 "근접" 경고를 띄웁니다.</p>
+      <button type="submit" class="primary">설정 저장</button>
+    </form>
+
+    <form id="key-form" class="group" autocomplete="off">
+      <h3>API 개인키</h3>
+      <p id="key-state" class="small"></p>
+      <textarea id="pem" class="secret" rows="5" spellcheck="false" placeholder="-----BEGIN PRIVATE KEY-----&#10;…&#10;-----END PRIVATE KEY-----"></textarea>
+      <div class="row">
+        <button type="submit" class="primary">키 저장</button>
+        <button type="button" id="delete-key" class="ghost danger">삭제</button>
+      </div>
+      <details class="help small">
+        <summary>API 키·권한 준비하는 법</summary>
+        <ol>
+          <li>OCI 콘솔 › 내 프로필 › <b>API 키</b> › API 키 추가 › <b>API 키 쌍 생성</b> › 개인키 다운로드</li>
+          <li><b>추가</b>를 누르면 나오는 "구성 파일 미리보기"를 위 칸에 붙여넣어 연결 정보를 채웁니다</li>
+          <li>다운로드한 <code>.pem</code> 파일을 메모장으로 열어 내용 전체를 여기에 붙여넣고 저장합니다</li>
+          <li>권한: <code>inspect compartments</code>, <code>read instances</code>, <code>inspect vnic-attachments</code>, <code>inspect vnics</code>, <code>read metrics</code> (README 참고)</li>
+        </ol>
+        <button type="button" id="open-keys-page" class="ghost">API 키 공식 안내 ↗</button>
+        <p class="muted">개인키는 Windows 자격 증명 관리자에만 저장되고 화면에 다시 표시되지 않습니다. 암호가 걸린 키는 지원하지 않습니다.</p>
+      </details>
+    </form>
+
+    <div class="group">
+      <h3>시작</h3>
+      <label class="switch">
+        <input id="autostart" type="checkbox" />
+        <span>Windows 시작 시 자동 실행</span>
+      </label>
+    </div>
+
+    <p id="settings-msg" class="small" role="status"></p>
+  </aside>
+
+  <div id="toast" class="toast" hidden></div>
+  <script src="main.js"></script>
+</body>
+</html>

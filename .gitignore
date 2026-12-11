@@ -1,0 +1,7 @@
+node_modules/
+src-tauri/target/
+src-tauri/gen/
+# 실수로 둔 OCI 키·설정 파일이 올라가지 않게 한다(테스트 키는 예외).
+*.pem
+!src-tauri/src/oci/testdata/*.pem
+.oci/
